@@ -275,6 +275,30 @@ private slots:
         QCOMPARE(server->port(), port);
     }
 
+    void test_sslServerListenOnARangeIncludesBothEnds()
+    {
+        QTcpServer blocker;
+        QVERIFY(blocker.listen(QHostAddress::LocalHost, 0));
+        const quint16 busy = blocker.serverPort();
+        QVERIFY(busy < 65000);
+
+        // the busy port is skipped, the free max port is taken
+        QTcpServer probe;
+        QVERIFY(probe.listen(QHostAddress::LocalHost, busy + 1) || probe.listen(QHostAddress::LocalHost, 0));
+        const quint16 next = probe.serverPort();
+        probe.close();
+        if (next != busy + 1)
+            QSKIP("the port after the busy one is in use");
+
+        SslServer server(plainConfig());
+        QVERIFY(server.listen(QHostAddress::LocalHost, busy, next));
+        QCOMPARE(server.serverPort(), next);
+        server.close();
+
+        // a range of the busy port only fails
+        QVERIFY(!server.listen(QHostAddress::LocalHost, busy, busy));
+    }
+
     void test_busySpecificPortFails()
     {
         QTcpServer blocker;
