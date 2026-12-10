@@ -1,11 +1,15 @@
 #!/usr/bin/python
 from scapy.all import *
+import sys
 import time
+
+if len(sys.argv) != 3:
+    sys.exit("usage: testtcprst.py <source address> <server address>")
 
 my_sbase_port=1602
 my_d_port=12345
-my_s_ip="192.168.23.2"
-my_d_ip="192.168.23.168"
+my_s_ip=sys.argv[1]
+my_d_ip=sys.argv[2]
 cycles=100
 secs_to_sleep=1
 
