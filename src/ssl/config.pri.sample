@@ -5,4 +5,4 @@
 #DEFINES += ENABLE_UNQL_USAGE_IN_SSLSERVER
 
 #NOTE: if you want to use UniqLogger with SslServer also define the path where to find it
-UNQLPATH=/Users/lamonica/prog/uniqlogger/lib/last_build
+UNQLPATH=/path/to/uniqlogger/lib/last_build
