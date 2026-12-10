@@ -258,6 +258,23 @@ private slots:
         QVERIFY(server->port() < busy + 50);
     }
 
+    void test_portRangeIncludesTheMaxPort()
+    {
+        // a free port, used as the whole range: min == max
+        QTcpServer probe;
+        QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
+        const quint16 port = probe.serverPort();
+        probe.close();
+
+        NrServerConfig cfg = plainConfig();
+        cfg.portBindingPolicy = NrServerConfig::E_BindUsingPortRange;
+        cfg.serverMinPort = port;
+        cfg.serverMaxPort = port;
+        auto server = startServer(cfg);
+        QVERIFY(server->listen());
+        QCOMPARE(server->port(), port);
+    }
+
     void test_busySpecificPortFails()
     {
         QTcpServer blocker;

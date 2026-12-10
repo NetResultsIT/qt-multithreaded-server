@@ -49,8 +49,9 @@ SslServer::listen(const QHostAddress &address, quint16 i_minPort, quint16 i_maxP
 {
     bool res = false;
 
-    for (quint16 i = i_minPort; i < i_maxPort; i++) {
-        res = QTcpServer::listen(address, i);
+    // both ends included; an int, so that a range ending at 65535 does not wrap around
+    for (int i = i_minPort; i <= i_maxPort; i++) {
+        res = QTcpServer::listen(address, quint16(i));
         if (res)
             break;
     }
@@ -65,8 +66,9 @@ SslServer::listen()
     bool res = false;
 
     if (m_ServerConfig.portBindingPolicy == NrServerConfig::E_BindUsingPortRange) {
-        for (quint16 i = m_ServerConfig.serverMinPort; i < m_ServerConfig.serverMaxPort; i++) {
-            res = QTcpServer::listen(m_ServerConfig.serverAddress, i);
+        // both ends included; an int, so that a range ending at 65535 does not wrap around
+        for (int i = m_ServerConfig.serverMinPort; i <= m_ServerConfig.serverMaxPort; i++) {
+            res = QTcpServer::listen(m_ServerConfig.serverAddress, quint16(i));
             if (res)
                 break;
         }
