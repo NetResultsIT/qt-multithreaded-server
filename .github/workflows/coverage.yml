@@ -1,0 +1,89 @@
+# Coverage of src/ (without the fetched dependencies) by the tests (scripts/coverage.sh) and its SonarQube Cloud analysis, on every push to master and
+# every pull request. The tests run in every case. The analysis uses secretless authentication: the GitHub OIDC token
+# is exchanged for a short-lived token of the SonarQube Cloud project bound to this repository (organization setting
+# "Enable secretless analysis for GitHub Actions"; automatic analysis must be off for the project). Pull requests
+# from forks get no OIDC token: for them the analysis steps are skipped.
+name: Coverage
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    types: [ opened, synchronize, reopened ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    name: Tests, coverage and SonarQube Cloud
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # the OIDC token exchanged for the SonarQube Cloud token
+    env:
+      BUILD_DIR: ${{ github.workspace }}/coverage_build
+      BUILD_WRAPPER_OUT_DIR: ${{ github.workspace }}/coverage_build/sonar_outputs
+      # pushes and pull requests from branches of this repository; not pull requests from forks
+      SONAR_ANALYSIS: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # SonarQube Cloud uses the history to find the new code
+
+      - name: Install Qt 6, clang and llvm
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qt6-base-dev qt6-base-dev-tools clang llvm libclang-rt-dev
+
+      - name: Fetch the thread pool (deps.json)
+        run: git clone --quiet --depth 1 https://github.com/netresultsit/qt-threadpool src/ext/tpool
+
+      - name: Install the build wrapper
+        id: build-wrapper
+        uses: SonarSource/sonarqube-scan-action/install-build-wrapper@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+
+      - name: Build and run the tests with coverage
+        env:
+          QMAKE: /usr/lib/qt6/bin/qmake
+          MAKE_WRAPPER: ${{ steps.build-wrapper.outputs.build-wrapper-binary }} --out-dir ${{ env.BUILD_WRAPPER_OUT_DIR }}
+        run: scripts/coverage.sh "$BUILD_DIR"
+
+      - name: SonarQube Cloud authentication
+        if: env.SONAR_ANALYSIS == 'true'
+        # exports SONAR_TOKEN (masked, valid 30 minutes) for the next steps
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+
+      - name: SonarQube Cloud analysis
+        if: env.SONAR_ANALYSIS == 'true'
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        with:
+          args: >
+            -Dsonar.cfamily.compile-commands=${{ env.BUILD_WRAPPER_OUT_DIR }}/compile_commands.json
+            -Dsonar.cfamily.llvm-cov.reportPath=${{ env.BUILD_DIR }}/coverage.txt
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: |
+            coverage_build/summary.txt
+            coverage_build/report.txt
+            coverage_build/coverage.txt
+            coverage_build/logs
+          if-no-files-found: ignore
+
+      - name: Check the test results
+        run: |
+          cat "$BUILD_DIR/summary.txt"
+          grep '^TOTAL' "$BUILD_DIR/report.txt" || true
+          # a program passed when it exited with 0; coverage.sh writes "<name> rc=<code> ..." or "<name> NOT BUILT"
+          if grep -v -E '^[^ ]+ rc=0( |$)' "$BUILD_DIR/summary.txt"; then
+            echo "::error::some test programs did not pass (their coverage was sent anyway)"
+            exit 1
+          fi
